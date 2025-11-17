@@ -1,0 +1,177 @@
+# Health API Reference
+
+This document provides a comprehensive reference for the Health API service that monitors the health of Prometheus and Grafana.
+
+## Overview
+
+The Health API service provides REST endpoints to check the health status of the monitoring stack components (Prometheus and Grafana). It runs as a separate service alongside Prometheus and Grafana.
+
+## Endpoints
+
+### GET /health
+
+Comprehensive health check endpoint that checks both Prometheus and Grafana.
+
+**Response:**
+```json
+{
+  "status": "healthy",
+  "timestamp": "2024-01-15T10:30:00.000Z",
+  "services": {
+    "prometheus": {
+      "status": "healthy",
+      "url": "http://prometheus:9090",
+      "responseTime": 45
+    },
+    "grafana": {
+      "status": "healthy",
+      "url": "http://grafana:3000",
+      "responseTime": 120
+    }
+  }
+}
+```
+
+**Status Codes:**
+- `200` - All services healthy or degraded
+- `503` - One or more services unhealthy
+
+**Status Values:**
+- `healthy` - All services are operational
+- `degraded` - Some services have issues but are still functional
+- `unhealthy` - Critical services are down
+
+### GET /ready
+
+Readiness check endpoint for Kubernetes/Docker orchestration.
+
+**Response:**
+```json
+{
+  "ready": true,
+  "timestamp": "2024-01-15T10:30:00.000Z"
+}
+```
+
+**Status Codes:**
+- `200` - Service is ready
+- `503` - Service is not ready
+
+### GET /live
+
+Liveness check endpoint for Kubernetes/Docker orchestration.
+
+**Response:**
+```json
+{
+  "alive": true,
+  "timestamp": "2024-01-15T10:30:00.000Z"
+}
+```
+
+**Status Code:** Always `200` (service is alive if responding)
+
+### GET /
+
+Service information endpoint.
+
+**Response:**
+```json
+{
+  "service": "monitoring-health-api",
+  "version": "1.0.0",
+  "endpoints": {
+    "health": "/health",
+    "readiness": "/ready",
+    "liveness": "/live"
+  }
+}
+```
+
+## Configuration
+
+### Environment Variables
+
+- `ENV` - Environment identifier (dev, stage, prod)
+- `PROMETHEUS_URL` - Prometheus server URL (default: `http://prometheus:9090`)
+- `GRAFANA_URL` - Grafana server URL (default: `http://grafana:3000`)
+- `HEALTH_API_PORT` - Port for health API (default: `8080`)
+- `HEALTH_API_HOST` - Host to bind to (default: `0.0.0.0`)
+
+## Health Check Logic
+
+### Prometheus Health Check
+
+1. Sends GET request to `${PROMETHEUS_URL}/-/healthy`
+2. Measures response time
+3. Returns status based on HTTP response
+
+### Grafana Health Check
+
+1. Sends GET request to `${GRAFANA_URL}/api/health`
+2. Measures response time
+3. Returns status based on HTTP response
+
+### Overall Status Determination
+
+- **healthy**: Both Prometheus and Grafana are healthy
+- **degraded**: One service is degraded but functional
+- **unhealthy**: One or both services are down
+
+## Usage Examples
+
+### Check Health
+
+```bash
+curl http://localhost:8080/health
+```
+
+### Kubernetes Readiness Probe
+
+```yaml
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 8080
+  initialDelaySeconds: 5
+  periodSeconds: 10
+```
+
+### Kubernetes Liveness Probe
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /live
+    port: 8080
+  initialDelaySeconds: 10
+  periodSeconds: 30
+```
+
+## Error Handling
+
+If health checks fail, the response includes error information:
+
+```json
+{
+  "status": "unhealthy",
+  "timestamp": "2024-01-15T10:30:00.000Z",
+  "services": {
+    "prometheus": {
+      "status": "unhealthy",
+      "url": "http://prometheus:9090",
+      "error": "Connection refused"
+    }
+  }
+}
+```
+
+## Timeout Configuration
+
+Health checks have a 5-second timeout per service. If a service doesn't respond within this time, it's marked as unhealthy.
+
+## Related Documentation
+
+- [Docker Compose Deployment](/docs/infrastructure/docker-compose)
+- [Stack Health Checks](/monitoring/docs/RUNBOOK.md#health-checks)
+

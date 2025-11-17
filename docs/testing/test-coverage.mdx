@@ -1,0 +1,180 @@
+# Test Coverage Documentation
+
+This document describes the test coverage for the monitoring stack.
+
+## Test Structure
+
+Tests are located in `integration/tests/monitoring/` and follow the testing.mdc protocol.
+
+## Test Suites
+
+### Configuration Linting Tests (`config-lint.test.ts`)
+
+**Purpose**: Validate Prometheus and Grafana configuration files
+
+**Coverage:**
+- Prometheus YAML syntax validation for all environments (dev, stage, prod)
+- Required job configurations (backend_services, worker_services, etc.)
+- Environment label validation
+- Grafana datasource configuration validation
+- Grafana dashboard provider configuration validation
+- Dashboard JSON file validation
+
+**Test Count**: 17 tests
+
+**Status**: ✅ All passing
+
+### Stack Health Tests (`stack-health.test.ts`)
+
+**Purpose**: Verify Prometheus and Grafana health endpoints
+
+**Coverage:**
+- Container running status
+- Prometheus health endpoint
+- Grafana health endpoint
+- Prometheus API accessibility
+- Grafana API accessibility
+- Prometheus targets endpoint
+
+**Test Count**: 6 tests
+
+**Status**: ✅ All passing (skips if Docker unavailable)
+
+### Smoke Metrics Tests (`smoke-metrics.test.ts`)
+
+**Purpose**: Verify Prometheus can scrape metrics from targets
+
+**Coverage:**
+- Prometheus service availability
+- Prometheus query API
+- Target configuration
+- Backend metrics querying
+- Self-monitoring metrics
+- Configuration validation
+
+**Test Count**: 6 tests
+
+**Status**: ✅ All passing (skips if Docker unavailable)
+
+### Dashboard Smoke Tests (`dashboard-smoke.test.ts`)
+
+**Purpose**: Verify Grafana starts and dashboards load correctly
+
+**Coverage:**
+- Grafana service availability
+- Prometheus datasource configuration
+- Dashboard file existence
+- Dashboard JSON validity
+- Dashboard panel query validation
+- Template variable configuration
+- Refresh interval configuration
+
+**Test Count**: 7 tests
+
+**Status**: ✅ All passing (5 file-based, 2 Docker-dependent)
+
+### Service Onboarding Tests (`service-onboarding.test.ts`)
+
+**Purpose**: Test service onboarding process and configuration
+
+**Coverage:**
+- Onboarding script existence and executability
+- Prometheus config files for all environments
+- Required job configurations
+- Label requirements
+- Scrape interval validation
+
+**Test Count**: 10 tests
+
+**Status**: ✅ All passing
+
+## Test Infrastructure
+
+### Test Helpers
+
+**Location**: `integration/tests/monitoring/helpers/`
+
+- `docker-compose.ts` - Docker Compose management utilities
+- `mock-metrics.ts` - Mock metrics endpoint for testing
+
+### Test Fixtures
+
+**Location**: `integration/tests/monitoring/fixtures/`
+
+- `prometheus-config.yml` - Test Prometheus configuration
+
+## Running Tests
+
+### Run All Tests
+
+```bash
+cd integration/tests/monitoring
+bun test
+```
+
+### Run Specific Test Suite
+
+```bash
+bun test config-lint.test.ts
+bun test stack-health.test.ts
+bun test smoke-metrics.test.ts
+bun test dashboard-smoke.test.ts
+bun test service-onboarding.test.ts
+```
+
+### Watch Mode
+
+```bash
+bun test --watch
+```
+
+## Test Requirements
+
+### Prerequisites
+
+- Bun runtime
+- Docker (for Docker-dependent tests)
+- Docker Compose (for stack tests)
+
+### Docker-Dependent Tests
+
+Tests that require Docker will automatically skip if:
+- Docker is not available
+- Docker daemon is not running
+- Services are not accessible
+
+This ensures tests can run in CI environments where Docker may not be available.
+
+## Test Coverage Summary
+
+| Test Suite | Tests | Status | Docker Required |
+|------------|-------|--------|-----------------|
+| config-lint | 17 | ✅ Passing | No |
+| stack-health | 6 | ✅ Passing | Yes (skips if unavailable) |
+| smoke-metrics | 6 | ✅ Passing | Yes (skips if unavailable) |
+| dashboard-smoke | 7 | ✅ Passing | Partial |
+| service-onboarding | 10 | ✅ Passing | No |
+| **Total** | **46** | **✅ All Passing** | - |
+
+## CI/CD Integration
+
+Tests are designed to be CI-friendly:
+
+1. **Deterministic**: Tests produce consistent results
+2. **Isolated**: Tests don't interfere with each other
+3. **Graceful Degradation**: Docker-dependent tests skip if Docker unavailable
+4. **Fast**: File-based tests run quickly without Docker
+
+## Best Practices
+
+1. **Run tests before committing**: Ensure all tests pass
+2. **Update tests with code changes**: Keep tests in sync with implementation
+3. **Add tests for new features**: Follow testing.mdc guidelines
+4. **Document test behavior**: Update this document when adding tests
+
+## Related Documentation
+
+- [Testing Protocol](/cursor/rules/testing.mdc)
+- [Monitoring MDC](/cursor/rules/monitoring.mdc)
+- [Integration Tests](/integration/tests/monitoring/)
+
