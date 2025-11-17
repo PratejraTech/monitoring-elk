@@ -1,0 +1,215 @@
+---
+alwaysApply: true
+---
+module: monitoring-stack
+version: 1.0.0
+description: >
+  Isolated, reusable monitoring service for Pratejra SSO Portal and related applications,
+  composed of Prometheus and Grafana running in Docker/ECS Fargate with static Prometheus targets,
+  basic Grafana admin credentials, and ELK-ready logging correlation.
+
+owners:
+  - monitoring-architect
+  - devops-agent
+
+paths:
+  # Core monitoring service module
+  - /monitoring/
+  - /monitoring/infra/
+  - /monitoring/config/
+  - /monitoring/logs/
+  - /monitoring/docs/
+  # Shared observability infrastructure
+  - /infra/observability/
+  - /scripts/monitoring/
+
+environments:
+  - name: dev
+    description: Local or developer integration monitoring stack
+  - name: stage
+    description: Staging/integration environment monitoring stack
+  - name: prod
+    description: Production monitoring stack for PratejraSSO
+
+runtime:
+  type: docker
+  orchestration:
+    options:
+      - docker-compose
+      - ECS Fargate (via /infra/observability/)
+  services:
+    - name: monitoring-prometheus
+      role: metrics-collection
+    - name: monitoring-grafana
+      role: metrics-visualization
+
+interfaces:
+  inputs:
+    - name: service-metrics
+      description: >
+        Prometheus metrics scraped from application services via /metrics or exporter endpoints.
+      protocol: http
+      format: prometheus-text
+      producers:
+        - backend services
+        - worker/agent services
+        - model-serving services
+        - redis-exporter instances
+      labels:
+        required:
+          - service
+          - component
+        optional:
+          - env
+          - tenant
+          - app
+    - name: monitoring-config
+      description: >
+        Static configuration defining Prometheus jobs, targets, and scrape intervals,
+        plus Grafana data source and dashboard provisioning.
+      source:
+        - /monitoring/config/
+        - /infra/observability/
+      managedBy:
+        - platform-agent
+        - devops-agent
+
+  outputs:
+    - name: grafana-ui
+      description: Grafana web UI for dashboards and visualizations.
+      protocol: http
+      port: 3000
+      auth: basic-admin-credentials
+    - name: prometheus-ui
+      description: Prometheus web UI for rule inspection and ad-hoc queries.
+      protocol: http
+      port: 9090
+      auth: internal-only (network-restricted)
+    - name: alerts
+      description: >
+        Alerts generated from Prometheus rules (if/when Alertmanager is added) and surfaced via
+        external channels (e-mail, chat, incident tools).
+      protocol: n/a
+      integration: optional/future
+
+dependencies:
+  required:
+    - name: docker-runtime
+      description: Docker or compatible container runtime to run monitoring services.
+    - name: application-metrics-endpoints
+      description: >
+        Services must expose Prometheus-compatible /metrics endpoints reachable from monitoring
+        network, with consistent labels.
+    - name: storage-volumes
+      description: Persistent volumes for Prometheus TSDB and Grafana data.
+  optional:
+    - name: elk-stack
+      description: >
+        External Elasticsearch/Logstash/Kibana stack used for structured log storage and search.
+      usage: >
+        Monitoring stack correlates with ELK via IDs (request_id, workflow_id) but does not depend
+        on ELK for metrics.
+
+dataModel:
+  metrics:
+    - category: backend
+      examples:
+        - http_requests_total
+        - http_request_duration_seconds
+        - http_responses_total
+    - category: workers
+      examples:
+        - jobs_queued_total
+        - jobs_processed_total
+        - jobs_failed_total
+        - job_processing_duration_seconds
+    - category: models
+      examples:
+        - model_tokens_total
+        - model_request_duration_seconds
+    - category: redis
+      examples:
+        - redis_memory_used_bytes
+        - redis_connections
+        - redis_keyspace_hits_total
+        - redis_keyspace_misses_total
+
+  labels:
+    common:
+      - env
+      - service
+      - component
+    optional:
+      - route
+      - method
+      - tenant
+      - app
+
+dashboards:
+  location:
+    - /infra/observability/grafana/
+  categories:
+    - name: slos
+      description: Service-level objectives, error budgets, availability per service.
+    - name: backend-services
+      description: HTTP performance and error rates for backend APIs.
+    - name: workers
+      description: Queue depth, throughput, failure rates for worker/agent services.
+    - name: models
+      description: Latency, token usage, cost approximations for ML/model services.
+    - name: redis
+      description: Cache utilisation, hit/miss ratios, memory usage.
+
+config:
+  grafana:
+    auth:
+      method: basic
+      credentialsSource: environment-variables
+    provisioning:
+      datasourcesDir: /infra/observability/grafana/datasources/
+      dashboardsDir: /infra/observability/grafana/dashboards/
+  prometheus:
+    configurationDir: /monitoring/config/prometheus/
+    scrapeConfig:
+      type: static
+      jobs:
+        - name: backend_services
+          scrapeInterval: 15s
+        - name: worker_services
+          scrapeInterval: 15s
+        - name: redis
+          scrapeInterval: 30s
+        - name: model_services
+          scrapeInterval: 30s
+
+testing:
+  types:
+    - name: config-lint
+      description: Validate Prometheus and Grafana config files syntactically.
+      location: /scripts/monitoring/lint-config
+    - name: smoke-metrics
+      description: Verify Prometheus can scrape at least one metric from each registered service.
+      location: /integration/tests/monitoring/smoke-metrics
+    - name: dashboard-smoke
+      description: Confirm Grafana starts and core dashboards load without errors.
+      location: /integration/tests/monitoring/dashboard-smoke
+  responsibilities:
+    - automation-agent
+    - devops-agent
+
+governance:
+  rules:
+    - all changes to /monitoring and /infra/observability/ must follow .cursorrules ownership.
+    - metrics naming and labeling guidelines defined by monitoring-architect are authoritative.
+    - breaking changes to metrics (removals/renames) require coordination with monitoring-architect
+      and updates to dashboards under /infra/observability/grafana/.
+  approvals:
+    - infra changes: devops-agent + monitoring-architect
+    - config changes: platform-agent + devops-agent
+    - test/automation changes: automation-agent
+
+lifecycle:
+  status: active
+  notes: >
+    Monitoring stack is considered a foundational shared service. It should be kept stable and
+    backwards compatible as much as possible to avoid impacting dependent services and dashboards.

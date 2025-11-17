@@ -1,0 +1,64 @@
+# .cursorrules
+
+version: 1
+enforce:
+  - project-boundaries
+  - directory-ownership
+  - agent-isolation
+  - infrastructure-immutability
+  - config-consistency
+
+rules:
+  backend:
+    path: /backend/
+    ownedBy: backend-agent
+    language: [python, yaml]
+    permissions: [read, write, test]
+    testsRequired: true
+
+  frontend:
+    path: /frontend/
+    ownedBy: frontend-agent
+    language: [typescript, json]
+    permissions: [read, write, test]
+    testsRequired: true
+
+  infrastructure:
+    path: /infra/
+    ownedBy: devops-agent
+    language: [yaml, json, bash]
+    permissions: [read, write, plan]
+    protected: true
+
+  prometheus-grafana-service:
+    path: /monitoring/
+    ownedBy: devops-agent
+    language: [yaml, json, bash]
+    permissions: [read, write, plan, operate]
+    testsRequired: true
+    description: |
+      - Contains configuration, provisioning, and management for the Prometheus + Grafana stack.
+      - Must be deployable as a self-contained Docker service(s), supporting isolated monitoring networks and persistent storage.
+      - Only expose /metrics endpoints, dashboards, or admin APIs via authenticated, documented interfaces—no application code.
+      - Onboarding new monitored services must require explicit config update and peer review (static Prometheus targets).
+      - Credentials, volumes, and internal network names must not be hardcoded.
+      - Ready for future ELK log integration; metrics and dashboards only for now.
+      - All infrastructure changes, upgrades, or target registrations must be logged.
+
+  config:
+    path: /.config/
+    ownedBy: platform-agent
+    permissions: [read, validate]
+    protected: true
+
+  scripts:
+    path: /scripts/
+    ownedBy: automation-agent
+    permissions: [read, write, execute]
+    testsRequired: false
+
+ci:
+  mustPass:
+    - lint
+    - test
+    - deploy-dry-run
